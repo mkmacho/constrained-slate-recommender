@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slate — one request, three constraints</title>
+<!--
+  A single self-contained file: no stylesheet, no font, no script, no image is
+  fetched from anywhere. Open it directly.
+
+  The JSON below is not a mock-up. It is the recommender's own output, refreshed by
+
+      uv run python scripts/make_charts.py --refresh
+
+  which builds a synthetic catalog, fits the documented logistic reference
+  configuration, and asks the exact service builder for the same request under
+  each constraint. --demo-data prints the payload without changing this file.
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+
+    /* Surfaces and ink. Only these change between the two colour schemes. */
+    --page:      #f9f9f7;
+    --surface:   #fcfcfb;
+    --ink:       #0b0b0b;
+    --ink-2:     #52514e;
+    --muted:     #66645f;
+    --line:      rgba(11, 11, 11, 0.12);
+    --line-soft: rgba(11, 11, 11, 0.06);
+
+    /* The three constraint colours are the same hexes the charts in
+       docs/images use, and they are deliberately not themed: each one clears
+       3:1 against both surfaces, so the identity of a column survives the
+       colour scheme. */
+    --open:     #2a78d6;
+    --quota:    #d95926;
+    --coverage: #199e70;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page:      #0d0d0d;
+      --surface:   #1a1a19;
+      --ink:       #ffffff;
+      --ink-2:     #c3c2b7;
+      --muted:     #aaa89f;
+      --line:      rgba(255, 255, 255, 0.14);
+      --line-soft: rgba(255, 255, 255, 0.07);
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 40px 24px 64px;
+    background: var(--page);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  main { max-width: 1120px; margin: 0 auto; }
+
+  h1 {
+    margin: 0 0 6px;
+    font-size: 26px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  .lede { margin: 0 0 28px; max-width: 62ch; color: var(--ink-2); }
+
+  code, .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+  }
+
+  .request {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 18px;
+    padding: 14px 18px;
+    margin-bottom: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .request .label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+  }
+  .request .field { color: var(--ink-2); }
+  .request .field b { color: var(--ink); font-weight: 600; }
+
+  .same {
+    margin: 0 0 26px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .slates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    gap: 20px;
+  }
+
+  .slate {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--accent);
+    border-radius: 10px;
+    padding: 18px 18px 20px;
+  }
+  .slate h2 {
+    margin: 0 0 2px;
+    font-size: 17px;
+    font-weight: 650;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex: none;
+  }
+  .rule { margin: 0 0 14px; font-size: 13px; color: var(--ink-2); }
+
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .fact {
+    font-size: 12px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .fact b { color: var(--ink); font-weight: 650; }
+
+  ol.items { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+
+  .item {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+    padding: 11px 13px;
+    border: 1px solid var(--line-soft);
+    border-radius: 8px;
+  }
+  .item .title { font-weight: 600; }
+  .item .rank {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    color: var(--muted);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .item .attrs {
+    grid-column: 1 / -1;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+  }
+  /* The preferred category is named in the text as well as marked, so the
+     highlight is never the only thing carrying it. */
+  .item .attrs .hit { color: var(--accent); font-weight: 650; }
+
+  .notes {
+    margin-top: 36px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+    max-width: 74ch;
+  }
+  .notes h2 { font-size: 17px; margin: 0 0 10px; font-weight: 650; }
+  .notes p { margin: 0 0 12px; color: var(--ink-2); }
+  .notes dl { margin: 0 0 14px; }
+  .notes dt {
+    font-weight: 650;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13.5px;
+  }
+  .notes dd { margin: 0 0 10px; color: var(--ink-2); }
+  .notes .prov { font-size: 13px; color: var(--muted); }
+
+  noscript p {
+    padding: 14px 18px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>One request, three constraints</h1>
+  <p class="lede">
+    A scorer ranks every item in the catalog. A constraint decides what the set
+    of four should look like, and samples from that ranking to satisfy it. Same
+    request, same seed, same model in all three columns below — the only
+    difference is the composition rule.
+  </p>
+
+  <div class="request" id="request"></div>
+  <p class="same" id="provenance"></p>
+
+  <noscript>
+    <p>
+      This page renders its example slates from the JSON embedded in it, which
+      needs JavaScript. The same data is in the <code>demo-data</code> script
+      tag in this file's source, and the charts in <code>docs/images</code> show
+      the same behaviour over hundreds of slates.
+    </p>
+  </noscript>
+
+  <div class="slates" id="slates"></div>
+
+  <section class="notes">
+    <h2>What a constraint does</h2>
+    <p>
+      Taking the top four items by score is rarely what you want on a slate: the
+      top four tend to be near-duplicates of each other, same category and same
+      tier. So the score is not used as an ordering to truncate. It becomes a
+      set of softmax weights, and the constraint spends the four places against
+      those weights under a rule of its own.
+    </p>
+    <dl>
+      <dt>open</dt>
+      <dd>No composition rule. Sample purely by score.</dd>
+      <dt>quota</dt>
+      <dd>
+        Reserve three of the four places for the preferred category; fill the
+        rest from outside it, so the slate stays anchored to the stated interest
+        without collapsing onto it.
+      </dd>
+      <dt>coverage</dt>
+      <dd>
+        Spread the slate across category-match × tier cells, sampling a
+        score-weighted candidate in each before doubling up anywhere.
+      </dd>
+    </dl>
+    <p>
+      Quota and coverage log and relax unattainable composition cells into the
+      remaining eligible pool. Clicked and recently seen items remain hard
+      exclusions; a request with fewer than four eligible items gets a 400.
+    </p>
+    <p class="prov">
+      Everything here is synthetic and generated in-process: the catalog, the
+      interaction log the model was trained on, and these three slates. No real
+      data, no network, no store. Regenerate the embedded JSON with
+      <code>uv run python scripts/make_charts.py --refresh</code>.
+    </p>
+  </section>
+</main>
+
+<script type="application/json" id="demo-data">
+{
+  "generated_by": "uv run python scripts/make_charts.py --refresh",
+  "request": {
+    "preferred_category": 2,
+    "tier": 1,
+    "seed": 4
+  },
+  "catalog": {
+    "items": 60,
+    "categories": 4,
+    "tiers": 2
+  },
+  "scorer": "ModelScorer (class-weighted logistic reference configuration)",
+  "slates": [
+    {
+      "constraint": "open",
+      "items": [
+        {
+          "item_id": 54,
+          "title": "Item 54",
+          "category": 4,
+          "tier": 1,
+          "cost": 634,
+          "duration": 5,
+          "popularity": 0.145,
+          "rank": 52,
+          "score": -0.87
+        },
+        {
+          "item_id": 32,
+          "title": "Item 32",
+          "category": 1,
+          "tier": 2,
+          "cost": 347,
+          "duration": 3,
+          "popularity": 0.43,
+          "rank": 37,
+          "score": -0.474
+        },
+        {
+          "item_id": 57,
+          "title": "Item 57",
+          "category": 2,
+          "tier": 2,
+          "cost": 553,
+          "duration": 3,
+          "popularity": 0.043,
+          "rank": 16,
+          "score": 0.222
+        },
+        {
+          "item_id": 4,
+          "title": "Item 4",
+          "category": 2,
+          "tier": 1,
+          "cost": 392,
+          "duration": 2,
+          "popularity": 0.864,
+          "rank": 2,
+          "score": 1.605
+        }
+      ]
+    },
+    {
+      "constraint": "quota",
+      "items": [
+        {
+          "item_id": 53,
+          "title": "Item 53",
+          "category": 2,
+          "tier": 2,
+          "cost": 319,
+          "duration": 5,
+          "popularity": 0.848,
+          "rank": 4,
+          "score": 1.352
+        },
+        {
+          "item_id": 39,
+          "title": "Item 39",
+          "category": 2,
+          "tier": 1,
+          "cost": 231,
+          "duration": 3,
+          "popularity": 0.125,
+          "rank": 6,
+          "score": 1.1
+        },
+        {
+          "item_id": 57,
+          "title": "Item 57",
+          "category": 2,
+          "tier": 2,
+          "cost": 553,
+          "duration": 3,
+          "popularity": 0.043,
+          "rank": 16,
+          "score": 0.222
+        },
+        {
+          "item_id": 3,
+          "title": "Item 3",
+          "category": 3,
+          "tier": 2,
+          "cost": 181,
+          "duration": 5,
+          "popularity": 0.015,
+          "rank": 43,
+          "score": -0.702
+        }
+      ]
+    },
+    {
+      "constraint": "coverage",
+      "items": [
+        {
+          "item_id": 52,
+          "title": "Item 52",
+          "category": 2,
+          "tier": 1,
+          "cost": 749,
+          "duration": 4,
+          "popularity": 0.594,
+          "rank": 9,
+          "score": 0.861
+        },
+        {
+          "item_id": 40,
+          "title": "Item 40",
+          "category": 2,
+          "tier": 2,
+          "cost": 508,
+          "duration": 3,
+          "popularity": 0.288,
+          "rank": 11,
+          "score": 0.527
+        },
+        {
+          "item_id": 60,
+          "title": "Item 60",
+          "category": 3,
+          "tier": 1,
+          "cost": 698,
+          "duration": 4,
+          "popularity": 0.83,
+          "rank": 29,
+          "score": -0.254
+        },
+        {
+          "item_id": 2,
+          "title": "Item 2",
+          "category": 3,
+          "tier": 2,
+          "cost": 107,
+          "duration": 5,
+          "popularity": 0.968,
+          "rank": 15,
+          "score": 0.344
+        }
+      ]
+    }
+  ]
+}
+</script>
+
+<script>
+  const data = JSON.parse(document.getElementById("demo-data").textContent);
+  const preferred = data.request.preferred_category;
+
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  // ---- the request, once, above all three columns ----------------------
+  const request = document.getElementById("request");
+  request.append(el("span", "label", "request"));
+  const fields = [
+    ["preferred category", data.request.preferred_category],
+    ["tier", data.request.tier],
+    ["seed", data.request.seed],
+  ];
+  for (const [name, value] of fields) {
+    const field = el("span", "field");
+    field.append(document.createTextNode(name + " "), el("b", null, value));
+    request.append(field);
+  }
+
+  document.getElementById("provenance").textContent =
+    `Scored by ${data.scorer}, over a catalog of ${data.catalog.items} items ` +
+    `in ${data.catalog.categories} categories and ${data.catalog.tiers} tiers.`;
+
+  // ---- one column per constraint ---------------------------------------
+  const RULES = {
+    open: "samples purely by score",
+    quota: "reserves three places for the preferred category",
+    coverage: "samples each attainable category-match × tier cell first",
+  };
+
+  const slates = document.getElementById("slates");
+  for (const slate of data.slates) {
+    const column = el("section", "slate");
+    column.style.setProperty("--accent", `var(--${slate.constraint})`);
+
+    const heading = el("h2");
+    heading.append(el("span", "dot"), document.createTextNode(slate.constraint));
+    column.append(heading, el("p", "rule", RULES[slate.constraint] || ""));
+
+    // Counted from the items themselves rather than shipped alongside them:
+    // the summary cannot drift away from the slate it describes.
+    const matching = slate.items.filter((item) => item.category === preferred);
+    const cells = new Set(
+      slate.items.map((item) => `${item.category === preferred}-${item.tier}`));
+
+    const facts = el("div", "facts");
+    for (const [value, rest] of [
+      [`${matching.length} of 4`, `in category ${preferred}`],
+      [`${cells.size} of 4`, "cells covered"],
+      [`${new Set(slate.items.map((i) => i.tier)).size} of ${data.catalog.tiers}`,
+       "tiers"],
+    ]) {
+      const fact = el("span", "fact");
+      fact.append(el("b", null, value), document.createTextNode(" " + rest));
+      facts.append(fact);
+    }
+    column.append(facts);
+
+    const list = el("ol", "items");
+    for (const item of slate.items) {
+      const row = el("li", "item");
+      row.append(el("span", "title", item.title));
+
+      const rank = el("span", "rank", `rank ${item.rank} of ${data.catalog.items}`);
+      rank.title = "position of this item in the scorer's ranking of the catalog";
+      row.append(rank);
+
+      const attrs = el("span", "attrs");
+      const category = el("span", item.category === preferred ? "hit" : null,
+                          item.category === preferred
+                            ? `category ${item.category} · preferred`
+                            : `category ${item.category}`);
+      attrs.append(
+        category,
+        el("span", null, `tier ${item.tier}`),
+        el("span", null, `cost ${item.cost}`),
+        el("span", null, `duration ${item.duration}`));
+      row.append(attrs);
+      list.append(row);
+    }
+    column.append(list);
+    slates.append(column);
+  }
+</script>
+</body>
+</html>

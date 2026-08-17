@@ -1,0 +1,32 @@
+# Local guardrails, matching what CI enforces. One-time setup:
+#
+#     uv run --with pre-commit pre-commit install
+#     uv run --with pre-commit pre-commit run --all-files
+#
+# `rev` values are exact tags; bump them with `pre-commit autoupdate`.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.3 # keep in step with the ruff version resolved by uv.lock
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      # Reports formatting drift without rewriting the file: the source is
+      # hand-wrapped to 92 columns and reformatting it is a deliberate decision,
+      # not something a commit hook should make on the author's behalf.
+      - id: ruff-format
+        args: [--check]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      # The backstop for the rule that no data or model artifact enters the
+      # history. .gitignore covers the paths known today; this covers the ones
+      # that do not exist yet, and survives a `git add -f`. The threshold sits
+      # above uv.lock, the largest file the repository legitimately carries,
+      # and far below anything a trained model or a table dump would weigh.
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: check-merge-conflict

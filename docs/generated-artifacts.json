@@ -1,0 +1,25 @@
+{
+  "artifacts": {
+    "demo/index.html": "cc79c54fff169ed2baf3bcceccf0239e23735f5d7b509a8fad6b9302cafde745",
+    "docs/images/model-calibration.svg": "7ad992024ad21a199b5206ede4b3712d2420ff4e47be52868528b11b34fe07da",
+    "docs/images/slate-composition.svg": "d5bf2acc7ac72f2e8166b5bacc9285aa8aff5c3aa7fa585e196b53b8c3dfe2d6"
+  },
+  "generator_inputs": [
+    "pyproject.toml",
+    "uv.lock",
+    "scripts/make_charts.py",
+    "slate/cli.py",
+    "slate/constraints.py",
+    "slate/features.py",
+    "slate/metrics.py",
+    "slate/recommender.py",
+    "slate/scoring.py",
+    "slate/synth.py",
+    "slate/training.py"
+  ],
+  "parameters": {
+    "slates": 350,
+    "users": 1000
+  },
+  "source_fingerprint": "50301069ada22499712a49c9061ca917f4a3aef09f777c55e89f9f891a416f78"
+}

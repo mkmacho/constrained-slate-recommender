@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          version: "0.12.2"
+          enable-cache: true
+          cache-suffix: python-${{ matrix.python-version }}
+
+      - name: Install
+        run: uv sync --locked --all-extras --python ${{ matrix.python-version }}
+
+      - name: Lint
+        run: uv run --frozen ruff check .
+
+      - name: Format check
+        run: uv run --frozen ruff format --check .
+
+      - name: Type check
+        run: uv run --frozen mypy
+
+      - name: Test
+        # Fully offline: data is generated in-process, no credentials, no network.
+        run: >-
+          uv run --frozen pytest -q --cov=slate --cov-report=term-missing
+          --cov-report=xml --cov-fail-under=85
+
+      - name: Upload coverage
+        if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: coverage
+          path: coverage.xml
+
+  experiments:
+    # Bind canonical diagnostics to their source and lockfile without assuming
+    # fitted floating-point output is byte-identical across OS/BLAS builds.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          version: "0.12.2"
+          enable-cache: true
+          cache-suffix: experiments
+      - run: uv sync --locked
+      - name: Run experiment diagnostics
+        run: uv run --frozen python -m experiments.run_all > /dev/null
+      - name: Check documented transcript manifest
+        run: uv run --frozen python scripts/sync_experiment_docs.py --check
+      - name: Check generated artifacts are current
+        run: uv run --frozen python scripts/make_charts.py --check-generated
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build image
+        run: docker build --tag slate-recommender:ci .
+      - name: Verify package, S3 extra, and application factory
+        run: >-
+          docker run --rm --entrypoint python slate-recommender:ci
+          -c "import boto3; from slate.api import create_app;
+          from slate.recommender import SlateBuilder;
+          from slate.scoring import PopularityScorer;
+          from slate.synth import make_catalog;
+          app=create_app(SlateBuilder(make_catalog(), PopularityScorer()));
+          assert app.test_client().get('/healthz').status_code == 200"

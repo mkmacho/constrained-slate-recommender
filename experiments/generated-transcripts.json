@@ -1,0 +1,27 @@
+{
+  "generated_by": "uv run python scripts/sync_experiment_docs.py --write",
+  "generator_inputs": [
+    "pyproject.toml",
+    "uv.lock",
+    "scripts/sync_experiment_docs.py",
+    "experiments/__init__.py",
+    "experiments/grouping.py",
+    "experiments/label_scope.py",
+    "experiments/leakage.py",
+    "experiments/run_all.py",
+    "slate/cli.py",
+    "slate/features.py",
+    "slate/logging_config.py",
+    "slate/metrics.py",
+    "slate/synth.py",
+    "slate/training.py"
+  ],
+  "regions": {
+    "grouping": "c2eac3074f95d4a2ec40d49d8780ee580ce0b3d7ddae29041a71694a618b1e48",
+    "label_scope": "0aaab248a00543248f21ba47754afd17d1f6e2a469af8c675e37646c50a2a1a7",
+    "leakage": "f942533d92ae107087d1e845d2d8d0d21251d6a9c93958d31ecdcb3cce447a56",
+    "summary": "cd8f88f899dfb0ec7655e7fd1ff43dc02a8f7fefb4bb405e7b310e72ae2978b3"
+  },
+  "schema_version": 1,
+  "source_fingerprint": "290f033133531fa7615e8b0ac8b0ee9e2faf6c982bc7c3a45dbef8283713cb48"
+}

@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Local stores, model artifacts and caches — never commit data or models.
+.store/
+*.model
+*.schema
+*.csv
+*.pkl
+.env
+
+# Coverage artifacts
+.coverage
+coverage.xml
+htmlcov/
