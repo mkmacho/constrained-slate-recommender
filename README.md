@@ -1,6 +1,6 @@
 # Slate: constrained recommendation under composition rules
 
-[![CI](https://github.com/mkmacho/slate-recommender/actions/workflows/ci.yml/badge.svg)](https://github.com/mkmacho/slate-recommender/actions/workflows/ci.yml)
+[![CI](https://github.com/mkmacho/constrained-slate-recommender/actions/workflows/ci.yml/badge.svg)](https://github.com/mkmacho/constrained-slate-recommender/actions/workflows/ci.yml)
 ![coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-brightgreen)
 ![python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
